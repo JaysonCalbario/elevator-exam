@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Elevator Challenge</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; padding: 1rem; max-width: 560px; margin-left: auto; margin-right: auto; }
+    h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+    .mode-toggle { margin-bottom: 1rem; }
+    .mode-toggle button { padding: 0.35rem 0.75rem; margin-right: 0.25rem; cursor: pointer; border: 2px solid #334155; background: #f1f5f9; border-radius: 6px; }
+    .mode-toggle button.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    .stats { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; padding: 0.75rem; background: #e8f4f8; border-radius: 6px; }
+    .stats span { font-variant-numeric: tabular-nums; }
+    .building { border: 2px solid #334155; border-radius: 8px; overflow: hidden; background: #0f172a; margin-bottom: 1rem; }
+    .floor-row { display: flex; align-items: center; height: 44px; border-bottom: 1px solid #334155; padding: 0 8px; }
+    .floor-row:last-child { border-bottom: none; }
+    .floor-row .floor-num { width: 24px; text-align: right; margin-right: 8px; color: #94a3b8; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+    .floor-row .floor-waiting { flex: 1; display: flex; gap: 4px; flex-wrap: wrap; min-height: 20px; align-items: center; }
+    .floor-row .shaft { width: 52px; height: 40px; margin: 0 6px; border: 2px solid #475569; border-radius: 4px; background: #1e293b; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px; }
+    .floor-row .shaft.elevator-here { background: #3b82f6; border-color: #60a5fa; }
+    .person-dot { width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; color: #0f172a; }
+    .person-dot.waiting { background: #fbbf24; }
+    .person-dot.riding { background: #34d399; }
+    .section { margin: 1rem 0; padding-top: 0.5rem; border-top: 1px solid #e2e8f0; }
+    .section h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; }
+    button { padding: 0.4rem 0.8rem; cursor: pointer; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc; font-size: 0.9rem; }
+    button.primary { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    button.danger { background: #ef4444; color: #fff; border-color: #ef4444; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .add-request { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.5rem; }
+    .add-request label { display: flex; align-items: center; gap: 0.25rem; font-size: 0.9rem; }
+    .add-request input { width: 3rem; padding: 0.25rem; }
+    .local-only { display: none; }
+    .api-only { display: none; }
+    body.mode-local .local-only { display: block; }
+    body.mode-api .api-only { display: block; }
+    .lists { font-size: 0.85rem; color: #64748b; margin-top: 0.5rem; }
+    #status { font-size: 0.9rem; color: #64748b; margin-top: 0.5rem; }
+  </style>
+</head>
+<body class="mode-local">
+  <h1>Elevator Challenge</h1>
+  <div class="mode-toggle">
+    <button type="button" id="btnModeLocal" class="active">Local</button>
+    <button type="button" id="btnModeApi">API</button>
+  </div>
+
+  <div class="stats">
+    <span>Floor: <strong id="statFloor">0</strong></span>
+    <span>Stops: <strong id="statStops">0</strong></span>
+    <span>Floors traversed: <strong id="statTraversed">0</strong></span>
+    <span>Requests: <strong id="statRequests">0</strong></span>
+    <span>Riders: <strong id="statRiders">0</strong></span>
+  </div>
+
+  <div class="building" id="building"></div>
+
+  <div class="section">
+    <h2>Controls</h2>
+    <div class="controls local-only">
+      <button type="button" id="btnUp">Move up</button>
+      <button type="button" id="btnDown">Move down</button>
+      <button type="button" id="btnReset">Reset</button>
+      <button type="button" id="btnRunScenario" class="primary">Run scenario (Bob 3→9, Sue 6→2)</button>
+      <button type="button" id="btnDispatch">Dispatch (FCFS)</button>
+      <button type="button" id="btnDispatchEfficient">Dispatch (efficient)</button>
+    </div>
+    <div class="controls api-only">
+      <button type="button" id="btnApiDispatch" class="primary">Run dispatch</button>
+      <button type="button" id="btnApiReset" class="danger">Reset elevator</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Add request</h2>
+    <div class="add-request">
+      <label>Name <input id="reqName" value="Bob" /></label>
+      <label>From <input id="reqFrom" type="number" value="3" min="0" /></label>
+      <label>To <input id="reqTo" type="number" value="9" min="0" /></label>
+      <button type="button" id="btnAddRequest" class="primary">Add request</button>
+    </div>
+    <div class="lists api-only">
+      <div>Requests: <span id="reqList">—</span></div>
+      <div>Riders: <span id="riderList">—</span></div>
+    </div>
+  </div>
+
+  <p id="status">Ready. Choose Local or API and use the controls above.</p>
+
+  <script type="module">
+    import Elevator from './elevator.js';
+    import Person from './person.js';
+
+    const API_BASE = '/api';
+    const MAX_FLOOR = 10;
+    const ANIMATION_DELAY_MS = 400;
+
+    const elevator = new Elevator();
+    window.elevator = elevator;
+    window.Person = Person;
+    window.person = (name, from, to) => new Person(name, from, to);
+
+    let animationStates = [];
+    let animationIndex = 0;
+    let animationTimer = null;
+    let useApi = false;
+
+    function getEl(id) {
+      return document.getElementById(id);
+    }
+
+    function buildFloors() {
+      const el = getEl('building');
+      el.innerHTML = '';
+      for (let f = MAX_FLOOR; f >= 0; f--) {
+        const row = document.createElement('div');
+        row.className = 'floor-row';
+        row.dataset.floor = String(f);
+        row.innerHTML = `
+          <span class="floor-num">${f}</span>
+          <div class="floor-waiting" data-floor-waiting="${f}"></div>
+          <div class="shaft" data-shaft="${f}"></div>
+        `;
+        el.appendChild(row);
+      }
+    }
+
+    function stateFromLocal() {
+      return {
+        floor: elevator.currentFloor,
+        stops: elevator.stops,
+        traversed: elevator.floorsTraversed,
+        requests: elevator.requests.map((p) => ({ name: p.name, currentFloor: p.currentFloor, dropOffFloor: p.dropOffFloor })),
+        riders: elevator.riders.map((p) => ({ name: p.name, currentFloor: p.currentFloor, dropOffFloor: p.dropOffFloor })),
+      };
+    }
+
+    function stateFromApi(data) {
+      const e = data.elevator || data;
+      return {
+        floor: e.currentFloor,
+        stops: e.stops,
+        traversed: e.floorsTraversed,
+        requests: data.requests || [],
+        riders: data.riders || [],
+      };
+    }
+
+    function renderBuilding(state) {
+      getEl('statFloor').textContent = state.floor;
+      getEl('statStops').textContent = state.stops;
+      getEl('statTraversed').textContent = state.traversed;
+      getEl('statRequests').textContent = state.requests.length;
+      getEl('statRiders').textContent = state.riders.length;
+
+      document.querySelectorAll('.floor-row .floor-waiting').forEach((el) => { el.innerHTML = ''; });
+      document.querySelectorAll('.floor-row .shaft').forEach((el) => {
+        el.classList.remove('elevator-here');
+        el.innerHTML = '';
+      });
+
+      state.requests.forEach((p) => {
+        const waitingEl = document.querySelector(`[data-floor-waiting="${p.currentFloor}"]`);
+        if (waitingEl) {
+          const dot = document.createElement('span');
+          dot.className = 'person-dot waiting';
+          dot.textContent = (p.name || '?').charAt(0);
+          dot.title = `${p.name} → floor ${p.dropOffFloor}`;
+          waitingEl.appendChild(dot);
+        }
+      });
+
+      const shaftEl = document.querySelector(`[data-shaft="${state.floor}"]`);
+      if (shaftEl) {
+        shaftEl.classList.add('elevator-here');
+        state.riders.forEach((p) => {
+          const dot = document.createElement('span');
+          dot.className = 'person-dot riding';
+          dot.textContent = (p.name || '?').charAt(0);
+          dot.title = `${p.name} → floor ${p.dropOffFloor}`;
+          shaftEl.appendChild(dot);
+        });
+      }
+    }
+
+    function setStatus(msg) {
+      getEl('status').textContent = msg;
+    }
+
+    function refreshLocal() {
+      renderBuilding(stateFromLocal());
+    }
+
+    async function refreshApi() {
+      try {
+        const res = await fetch(API_BASE + '/elevator');
+        if (!res.ok) throw new Error(res.statusText);
+        const data = await res.json();
+        renderBuilding(stateFromApi(data));
+        const reqs = data.requests || [];
+        const rids = data.riders || [];
+        getEl('reqList').textContent = reqs.length ? reqs.map((r) => `${r.name}@${r.currentFloor}→${r.dropOffFloor}`).join(', ') : 'none';
+        getEl('riderList').textContent = rids.length ? rids.map((r) => `${r.name}→${r.dropOffFloor}`).join(', ') : 'none';
+      } catch (e) {
+        setStatus('API error: ' + e.message + '. Run "npm start" and open this page at http://localhost:3334');
+      }
+    }
+
+    function refresh() {
+      if (useApi) refreshApi();
+      else refreshLocal();
+    }
+
+    getEl('btnModeLocal').onclick = () => {
+      useApi = false;
+      document.body.className = 'mode-local';
+      getEl('btnModeLocal').classList.add('active');
+      getEl('btnModeApi').classList.remove('active');
+      refreshLocal();
+      setStatus('Local mode. Use controls and add requests.');
+    };
+
+    getEl('btnModeApi').onclick = () => {
+      useApi = true;
+      document.body.className = 'mode-api';
+      getEl('btnModeApi').classList.add('active');
+      getEl('btnModeLocal').classList.remove('active');
+      refreshApi();
+      setStatus('API mode. Add request then Run dispatch. Serve from npm start.');
+    };
+
+    getEl('btnUp').onclick = () => { elevator.moveUp(); refreshLocal(); };
+    getEl('btnDown').onclick = () => { elevator.moveDown(); refreshLocal(); };
+
+    getEl('btnReset').onclick = () => {
+      if (animationTimer) clearTimeout(animationTimer);
+      animationTimer = null;
+      elevator.reset();
+      refreshLocal();
+      setStatus('Reset.');
+    };
+
+    getEl('btnAddRequest').onclick = () => {
+      const name = getEl('reqName').value.trim() || 'P';
+      const currentFloor = Number(getEl('reqFrom').value) || 0;
+      const dropOffFloor = Number(getEl('reqTo').value) || 0;
+
+      if (useApi) {
+        fetch(API_BASE + '/requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, currentFloor, dropOffFloor }),
+        })
+          .then((res) => (res.ok ? res.json() : Promise.reject(new Error(res.statusText))))
+          .then((data) => { setStatus('Added: ' + data.name); refreshApi(); })
+          .catch((e) => setStatus('Error: ' + e.message));
+      } else {
+        elevator.requests.push(new Person(name, currentFloor, dropOffFloor));
+        setStatus('Added ' + name + ' (local). Click "Dispatch (FCFS)" or "Dispatch (efficient)" to run.');
+        refreshLocal();
+      }
+    };
+
+    getEl('btnRunScenario').onclick = () => {
+      const bob = new Person('Bob', 3, 9);
+      const sue = new Person('Sue', 6, 2);
+      elevator.reset();
+      elevator.requests = [bob, sue];
+      animationStates = [stateFromLocal()];
+      elevator._stepCallback = () => animationStates.push(stateFromLocal());
+      elevator.dispatch();
+      elevator._stepCallback = null;
+      animationStates.push(stateFromLocal());
+      animationIndex = 0;
+      getEl('btnRunScenario').disabled = true;
+      setStatus('Running…');
+
+      function animateNext() {
+        if (animationIndex >= animationStates.length) {
+          getEl('btnRunScenario').disabled = false;
+          setStatus('Done. Stops: ' + elevator.stops + ', Floors traversed: ' + elevator.floorsTraversed);
+          return;
+        }
+        renderBuilding(animationStates[animationIndex]);
+        animationIndex++;
+        animationTimer = setTimeout(animateNext, ANIMATION_DELAY_MS);
+      }
+      animateNext();
+    };
+
+    getEl('btnDispatch').onclick = () => {
+      elevator.dispatch();
+      refreshLocal();
+      setStatus('Dispatch (FCFS) done. Stops: ' + elevator.stops + ', Floors: ' + elevator.floorsTraversed);
+    };
+
+    getEl('btnDispatchEfficient').onclick = () => {
+      elevator.dispatchEfficient();
+      refreshLocal();
+      setStatus('Dispatch (efficient) done. Stops: ' + elevator.stops + ', Floors: ' + elevator.floorsTraversed);
+    };
+
+    getEl('btnApiDispatch').onclick = () => {
+      fetch(API_BASE + '/elevator/dispatch', { method: 'POST' })
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error(res.statusText))))
+        .then((data) => {
+          setStatus('Dispatch done. Stops: ' + data.elevator.stops + ', Floors: ' + data.elevator.floorsTraversed);
+          refreshApi();
+        })
+        .catch((e) => setStatus('Error: ' + e.message));
+    };
+
+    getEl('btnApiReset').onclick = () => {
+      fetch(API_BASE + '/elevator/reset', { method: 'POST' })
+        .then((res) => {
+          if (!res.ok) throw new Error(res.statusText);
+          setStatus('Reset.');
+          refreshApi();
+        })
+        .catch((e) => setStatus('Error: ' + e.message));
+    };
+
+    buildFloors();
+    refreshLocal();
+  </script>
+</body>
+</html>
